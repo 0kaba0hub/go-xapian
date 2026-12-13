@@ -12,29 +12,70 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version-file: go.mod
       - name: Install libxapian
-        run: sudo apt-get update && sudo apt-get install -y libxapian-dev
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxapian-dev
+      ## Pinned: `@latest` changed the ruleset under us between runs.
       - name: Install golangci-lint
-        run: go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
       - name: Run golangci-lint
         run: golangci-lint run ./...
 
-  test:
+  ## The binding against the xapian-core Alpine ships, in the image the
+  ## consumers build on. Go comes from the golang image of the go.mod version.
+  test-alpine:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7.0.1
+      - name: Test on Alpine 3.25 with its xapian-core package
+        run: |
+          go_version=$(awk '$1 == "go" { print $2 }' go.mod)
+          docker run --rm -v "$PWD:/src" -w /src "golang:${go_version}-alpine3.25" sh -euc '
+            apk add -q --no-cache g++ xapian-core-dev
+            go version
+            go build ./...
+            go vet ./...
+            go test ./...
+            go test -c -o /tmp/xapian.test .
+            echo "xapian-core package: $(apk info -v xapian-core 2>/dev/null | head -1)"
+            echo "linked: $(ldd /tmp/xapian.test | grep -o "libxapian[^ ]* => [^ ]*")"
+            echo "passed on xapian $(xapian-config --version)"
+          '
+
+  ## The binding against a newer xapian-core than any distribution ships,
+  ## built from the release archive after checking its checksum.
+  test-source:
+    runs-on: ubuntu-latest
+    env:
+      XAPIAN_VERSION: 2.2.1
+      XAPIAN_SHA256: 3e8bc925832ebb89e06dfb7f90af2be9ae08fe7c9e3f82601ddb9170557687f6
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
-      - name: Install libxapian
-        run: sudo apt-get update && sudo apt-get install -y libxapian-dev
+          go-version-file: go.mod
+      - name: Build xapian-core from source
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o xapian-core.tar.xz "https://oligarchy.co.uk/xapian/${XAPIAN_VERSION}/xapian-core-${XAPIAN_VERSION}.tar.xz"
+          echo "${XAPIAN_SHA256}  xapian-core.tar.xz" | sha256sum -c -
+          tar xf xapian-core.tar.xz
+          cd "xapian-core-${XAPIAN_VERSION}"
+          ./configure --prefix=/usr/local --disable-static --disable-documentation >/dev/null
+          make -j"$(nproc)" >/dev/null
+          sudo make install >/dev/null
+          sudo ldconfig
       - name: Build
         run: go build ./...
-      - name: Test
-        run: go test -race ./...
       - name: Vet
         run: go vet ./...
+      - name: Test
+        run: go test -race ./...
+      - name: Xapian the tests ran on
+        run: |
+          go test -c -o "$RUNNER_TEMP/xapian.test" .
+          echo "linked: $(ldd "$RUNNER_TEMP/xapian.test" | grep -o 'libxapian[^ ]* => [^ ]*')"
+          echo "passed on xapian $(xapian-config --version)"

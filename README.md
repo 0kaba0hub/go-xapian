@@ -19,10 +19,16 @@ opaque pointers owned by the caller until the matching `Close`/`Free`.
 
 ## Requirements
 
-- Go 1.26+
+- Go 1.27+
 - Xapian with development headers at build time:
   - Debian/Ubuntu: `sudo apt-get install libxapian-dev`
+  - Alpine: `apk add xapian-core-dev`
   - macOS (Homebrew): `brew install xapian`
+
+CI runs the tests against two Xapian versions:
+
+- 2.0.0, the `xapian-core` package of Alpine 3.25;
+- 2.2.1, built from the release archive after checking its SHA-256.
 
 ## Usage
 
