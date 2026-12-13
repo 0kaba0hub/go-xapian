@@ -1,34 +1,44 @@
+version: "2"
 linters:
+  ## v2's standard set (errcheck, govet, ineffassign, staticcheck, unused) plus
+  ## the rest of the v1 list; gosimple is part of staticcheck in v2.
   enable:
-    - errcheck
-    - gosimple
-    - govet
-    - ineffassign
-    - staticcheck
-    - unused
-    - gofmt
-    - goimports
+    - bodyclose
     - misspell
+    - noctx
     - unconvert
     - unparam
-    - bodyclose
-    - noctx
-
-linters-settings:
-  goimports:
-    local-prefixes: github.com/0kaba0hub/go-xapian
-  errcheck:
-    check-type-assertions: true
-    check-blank: false
-
+  settings:
+    errcheck:
+      check-type-assertions: true
+      check-blank: false
+    ## v1's staticcheck and gosimple, without the stylecheck and quickfix sets v2 folds in.
+    staticcheck:
+      checks:
+        - SA*
+        - S1*
+  exclusions:
+    generated: lax
+    ## v1 excluded these by default.
+    presets:
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      - linters:
+          - errcheck
+          - unparam
+        path: _test\.go
 issues:
-  exclude-rules:
-    - path: "_test\\.go"
-      linters:
-        - errcheck
-        - unparam
   max-issues-per-linter: 0
   max-same-issues: 0
-
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/0kaba0hub/go-xapian
 run:
   timeout: 5m
