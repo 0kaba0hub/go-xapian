@@ -21,7 +21,7 @@ jobs:
           config: cliff.toml
           args: --latest --strip header
       - name: Create GitHub release
-        uses: softprops/action-gh-release@v3.0.6
+        uses: softprops/action-gh-release@v3.1.1
         with:
           body: ${{ steps.cliff.outputs.content }}
           tag_name: ${{ github.ref_name }}
